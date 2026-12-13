@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Connect Lynx Reminders</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap" rel="stylesheet">
+<!--
+  OAuth consent page (SPEC §7c). Supabase Auth's OAuth 2.1 server sends people here when Claude (or another
+  MCP client) asks to use their Lynx account: https://reminders.etherlynx.xyz/oauth/consent?authorization_id=…
+  (Site URL + [auth.oauth_server] authorization_url_path). The Worker (src/index.ts) serves this file with
+  the project's URL and publishable key filled into CONFIG below.
+
+  1. Sign in: email code, password, or (on reminders.etherlynx.xyz) a passkey. The session lives in this
+     page only; nothing is stored in the browser.
+  2. GET  /auth/v1/oauth/authorizations/{id}          → who is asking (or a redirect if already allowed)
+  3. POST /auth/v1/oauth/authorizations/{id}/consent  {action: approve|deny} → redirect_url back to the client
+-->
+<style>
+  :root {
+    --bg: #FFFFFF; --fg: #0E0E10; --ink2: #3A3D45; --muted: #6A6F7C; --line: rgba(14,14,16,.12);
+    --panel: #FFFFFF; --sunk: #F1F3F7; --signal: #E8271E; --pill: #0E0E10; --pill-fg: #FFFFFF;
+    --stage: linear-gradient(160deg, #A9B3C6 0%, #C9D0DC 45%, #EEF0F3 100%);
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101012; --fg: #FFFFFF; --ink2: rgba(255,255,255,.78); --muted: rgba(255,255,255,.55);
+      --line: rgba(255,255,255,.10); --panel: #1A1A1D; --sunk: #17171A; --signal: #FF453A;
+      --pill: #FFFFFF; --pill-fg: #0E0E10;
+      --stage: radial-gradient(120% 90% at 50% 100%, #2A2D35 0%, #0E0E10 100%);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: var(--bg); color: var(--fg);
+    font: 400 15px/1.45 Onest, -apple-system, system-ui, sans-serif;
+    display: grid; place-items: center; min-height: 100vh; padding: 16px;
+  }
+  .stage {
+    width: 100%; max-width: 440px; border-radius: 28px; background: var(--stage);
+    padding: 24px; display: flex; flex-direction: column; gap: 18px;
+  }
+  .mark {
+    width: 48px; height: 48px; background: var(--fg);
+    -webkit-mask: url(/passkey/etherlynx.svg) center / contain no-repeat; mask: url(/passkey/etherlynx.svg) center / contain no-repeat;
+  }
+  h1 { margin: 24px 0 0; font-weight: 600; font-size: 34px; line-height: 1.05; letter-spacing: -1px; }
+  p { margin: 0; color: var(--ink2); font-size: 14px; max-width: 36ch; }
+  #status.error { color: var(--signal); }
+  .panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 20px;
+    display: flex; flex-direction: column;
+  }
+  .panel > * { padding: 12px 14px; }
+  .panel > * + * { border-top: 1px solid var(--line); }
+  .row { display: flex; gap: 10px; align-items: baseline; font-size: 13.5px; }
+  .row .k { color: var(--muted); font-size: 11px; min-width: 64px; }
+  .row .v { color: var(--fg); overflow-wrap: anywhere; }
+  .scope { font-size: 13.5px; color: var(--ink2); }
+  .scope ul { margin: 6px 0 0; padding-left: 18px; }
+  .scope li + li { margin-top: 2px; }
+  input {
+    width: 100%; font: 400 15px Onest, -apple-system, system-ui, sans-serif; color: var(--fg);
+    background: var(--sunk); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; outline: none;
+  }
+  input:focus { border-color: var(--fg); }
+  input.code { font-variant-numeric: tabular-nums; letter-spacing: 6px; font-size: 20px; }
+  label { display: block; font-size: 11px; color: var(--muted); margin: 0 0 6px 2px; }
+  form { display: flex; flex-direction: column; gap: 10px; margin: 0; }
+  .actions { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-top: 6px; }
+  .pill {
+    appearance: none; border: 0; cursor: pointer; font: 500 14px Onest, -apple-system, system-ui, sans-serif;
+    background: var(--pill); color: var(--pill-fg); border-radius: 999px;
+    padding: 6px 6px 6px 18px; display: inline-flex; align-items: center; gap: 12px;
+  }
+  .pill[disabled] { opacity: .45; cursor: default; }
+  .pill .glyph {
+    width: 28px; height: 28px; border-radius: 50%; background: var(--pill-fg); color: var(--pill);
+    display: grid; place-items: center;
+  }
+  .link {
+    appearance: none; border: 0; background: none; padding: 0; cursor: pointer;
+    font: 400 13.5px Onest, -apple-system, system-ui, sans-serif; color: var(--ink2);
+    text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px;
+  }
+  .link[disabled] { opacity: .45; cursor: default; }
+  [hidden] { display: none !important; }
+
+  @keyframes settle { from { opacity: 0; transform: scale(.98); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+  .stage { animation: settle .36s cubic-bezier(.2, 0, 0, 1) both; }
+  .step { animation: rise .42s cubic-bezier(.2, 0, 0, 1) both; display: flex; flex-direction: column; gap: 14px; }
+  .pill { transition: opacity .16s cubic-bezier(.2, 0, 0, 1), transform .16s cubic-bezier(.2, 0, 0, 1); }
+  .pill:not([disabled]):active { transform: scale(.97); }
+  @media (prefers-reduced-motion: reduce) {
+    .stage, .step { animation-name: fade; }
+    @keyframes fade { from { opacity: 0; } }
+    .pill:not([disabled]):active { transform: none; }
+  }
+</style>
+</head>
+<body>
+<main class="stage">
+  <div class="mark" role="img" aria-label="Lynx Reminders"></div>
+  <h1 id="title">Connect Lynx Reminders</h1>
+  <p id="status" role="status" aria-live="polite">Loading…</p>
+
+  <!-- Sign in with an emailed code -->
+  <section class="step" id="step-email" hidden>
+    <form id="email-form">
+      <div>
+        <label for="email">Email of your Lynx account</label>
+        <input id="email" type="email" autocomplete="email" required>
+      </div>
+      <div id="password-field" hidden>
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="current-password">
+      </div>
+      <div class="actions">
+        <button class="pill" id="email-go" type="submit">
+          <span id="email-go-label">Email me a code</span>
+          <span class="glyph" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h8M6.5 2.5 10 6l-3.5 3.5"/></svg></span>
+        </button>
+        <button class="link" id="use-password" type="button">Use my password</button>
+        <button class="link" id="use-passkey" type="button" hidden>Use a passkey</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="step" id="step-code" hidden>
+    <form id="code-form">
+      <div>
+        <label for="code">6-digit code</label>
+        <input id="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required>
+      </div>
+      <div class="actions">
+        <button class="pill" id="code-go" type="submit">
+          <span>Continue</span>
+          <span class="glyph" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h8M6.5 2.5 10 6l-3.5 3.5"/></svg></span>
+        </button>
+        <button class="link" id="code-back" type="button">Use another email</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- What the client gets -->
+  <section class="step" id="step-consent" hidden>
+    <div class="panel">
+      <div class="row"><span class="k">App</span><span class="v" id="client-name"></span></div>
+      <div class="row"><span class="k">Returns to</span><span class="v" id="client-host"></span></div>
+      <div class="row"><span class="k">Account</span><span class="v" id="account"></span></div>
+      <div class="scope">
+        It will be able to:
+        <ul>
+          <li>see your reminders and lists, including shared ones</li>
+          <li>add, change, complete and delete them</li>
+        </ul>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="pill" id="allow" type="button">
+        <span>Allow</span>
+        <span class="glyph" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.3 5 8.8l4.5-5.3"/></svg></span>
+      </button>
+      <button class="link" id="deny" type="button">Don't allow</button>
+      <button class="link" id="switch" type="button">Use another account</button>
+    </div>
+  </section>
+</main>
+<script>
+"use strict";
+const CONFIG = /*CONFIG*/{};
+const AUTH = (CONFIG.supabaseUrl || "") + "/auth/v1/";
+const authorizationId = new URLSearchParams(location.search).get("authorization_id") || "";
+const $ = (id) => document.getElementById(id);
+let session = null; // { access_token, user } — this page only, never stored
+let usePassword = false;
+let pendingEmail = "";
+
+function setStatus(text, isError) {
+  $("status").textContent = text;
+  $("status").classList.toggle("error", !!isError);
+}
+function show(step) {
+  for (const s of ["email", "code", "consent"]) $("step-" + s).hidden = s !== step;
+}
+function busy(on) {
+  for (const b of document.querySelectorAll("button")) b.disabled = on;
+}
+
+async function auth(method, path, body, token) {
+  const headers = { apikey: CONFIG.anonKey, "Content-Type": "application/json" };
+  if (token) headers.Authorization = "Bearer " + token;
+  const res = await fetch(AUTH + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const e = new Error(data.msg || data.message || data.error_description || data.error || ("Error " + res.status));
+    e.status = res.status;
+    e.code = data.error_code || data.code;
+    throw e;
+  }
+  return data;
+}
+
+function explain(e) {
+  if (e.code === "otp_disabled" || /signups not allowed/i.test(e.message)) return "There's no Lynx account for this email. Create one in the Lynx Reminders app first.";
+  if (e.code === "invalid_credentials") return "That email and password don't match.";
+  if (e.code === "otp_expired") return "That code is wrong or has expired. Check the latest email, or ask for a new code.";
+  if (e.code === "over_email_send_rate_limit") return "A code was sent a moment ago. Wait a minute before asking for another.";
+  return e.message;
+}
+
+// ---- signing in ----
+async function signedIn(s) {
+  session = { access_token: s.access_token, user: s.user };
+  await loadDetails();
+}
+
+$("email-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const email = $("email").value.trim().toLowerCase();
+  if (!email) return;
+  busy(true);
+  try {
+    if (usePassword) {
+      setStatus("Signing in…");
+      await signedIn(await auth("POST", "token?grant_type=password", { email, password: $("password").value }));
+    } else {
+      setStatus("Sending a code…");
+      await auth("POST", "otp", { email, create_user: false });
+      pendingEmail = email;
+      show("code");
+      setStatus("We emailed a code to " + email + ". Enter it below.");
+      $("code").focus();
+    }
+  } catch (e) {
+    setStatus(explain(e), true);
+  } finally {
+    busy(false);
+  }
+});
+
+$("code-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  busy(true);
+  setStatus("Checking the code…");
+  try {
+    await signedIn(await auth("POST", "verify", { type: "email", email: pendingEmail, token: $("code").value.replace(/\s/g, "") }));
+  } catch (e) {
+    setStatus(explain(e), true);
+  } finally {
+    busy(false);
+  }
+});
+
+$("code-back").addEventListener("click", () => { show("email"); setStatus("Sign in to the Lynx account Claude should use."); });
+
+$("use-password").addEventListener("click", () => {
+  usePassword = !usePassword;
+  $("password-field").hidden = !usePassword;
+  $("password").required = usePassword;
+  $("email-go-label").textContent = usePassword ? "Sign in" : "Email me a code";
+  $("use-password").textContent = usePassword ? "Email me a code instead" : "Use my password";
+  (usePassword && $("email").value ? $("password") : $("email")).focus();
+});
+
+// Passkeys belong to reminders.etherlynx.xyz, so they only work on that origin (SPEC §9).
+function b64uToBuf(s) {
+  s = s.replace(/-/g, "+").replace(/_/g, "/");
+  while (s.length % 4) s += "=";
+  return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
+}
+function bufToB64u(buf) {
+  let s = "";
+  for (const b of new Uint8Array(buf)) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function requestOptions(json) {
+  if (PublicKeyCredential.parseRequestOptionsFromJSON) return PublicKeyCredential.parseRequestOptionsFromJSON(json);
+  return { ...json, challenge: b64uToBuf(json.challenge), allowCredentials: (json.allowCredentials || []).map((c) => ({ ...c, id: b64uToBuf(c.id) })) };
+}
+function credentialJSON(cred) {
+  try { if (typeof cred.toJSON === "function") return cred.toJSON(); } catch (_) { /* fall through */ }
+  const r = cred.response;
+  const response = { clientDataJSON: bufToB64u(r.clientDataJSON), authenticatorData: bufToB64u(r.authenticatorData), signature: bufToB64u(r.signature) };
+  if (r.userHandle) response.userHandle = bufToB64u(r.userHandle);
+  return { id: cred.id, rawId: bufToB64u(cred.rawId), type: cred.type, authenticatorAttachment: cred.authenticatorAttachment || undefined,
+           clientExtensionResults: cred.getClientExtensionResults(), response };
+}
+$("use-passkey").addEventListener("click", async () => {
+  busy(true);
+  setStatus("Follow your device's prompt to use your passkey.");
+  try {
+    const start = await auth("POST", "passkeys/authentication/options", {});
+    const cred = await navigator.credentials.get({ publicKey: requestOptions(start.options.publicKey || start.options) });
+    setStatus("Checking your passkey…");
+    const res = await auth("POST", "passkeys/authentication/verify", { challenge_id: start.challenge_id, credential: credentialJSON(cred) });
+    await signedIn(res.session || res);
+  } catch (e) {
+    setStatus(e.name === "NotAllowedError" || e.name === "AbortError" ? "No passkey was used. Try again, or sign in with your email." : explain(e), e.name !== "NotAllowedError");
+  } finally {
+    busy(false);
+  }
+});
+
+// ---- consent ----
+// Back to the app that asked. Only to a web address (never javascript: or data:), and this page's own
+// session ends first: Claude gets its own tokens from the code, this one has done its job.
+async function leave(url) {
+  let target;
+  try { target = new URL(url); } catch (_) { target = null; }
+  if (!target || (target.protocol !== "https:" && target.protocol !== "http:")) {
+    busy(false);
+    setStatus("The app gave an address this page won't open. Start connecting again from Claude.", true);
+    return;
+  }
+  const token = session && session.access_token;
+  session = null;
+  if (token) await auth("POST", "logout?scope=local", null, token).catch(() => {});
+  location.replace(target.href);
+}
+
+async function loadDetails() {
+  setStatus("Loading…");
+  const d = await auth("GET", "oauth/authorizations/" + encodeURIComponent(authorizationId), null, session.access_token);
+  if (!d.authorization_id && d.redirect_url) { // allowed before: straight back
+    setStatus("Already allowed. Returning…");
+    await leave(d.redirect_url);
+    return;
+  }
+  const name = (d.client && d.client.name) || "An app";
+  let host = "";
+  try { host = new URL(d.redirect_uri).host; } catch (_) { host = d.redirect_uri || ""; }
+  $("title").textContent = "Allow " + name + "?";
+  $("client-name").textContent = name;
+  $("client-host").textContent = host;
+  $("account").textContent = (d.user && d.user.email) || (session.user && session.user.email) || "";
+  setStatus(name + " is asking to use your Lynx Reminders. Allow it only if you started this from " + name + ".");
+  show("consent");
+}
+
+async function decide(action) {
+  busy(true);
+  setStatus(action === "approve" ? "Allowing…" : "Declining…");
+  try {
+    const d = await auth("POST", "oauth/authorizations/" + encodeURIComponent(authorizationId) + "/consent", { action }, session.access_token);
+    setStatus(action === "approve" ? "Allowed. Returning…" : "Not allowed. Returning…");
+    await leave(d.redirect_url);
+  } catch (e) {
+    busy(false);
+    setStatus(explain(e), true);
+  }
+}
+$("allow").addEventListener("click", () => decide("approve"));
+$("deny").addEventListener("click", () => decide("deny"));
+$("switch").addEventListener("click", () => {
+  session = null;
+  show("email");
+  $("title").textContent = "Connect Lynx Reminders";
+  setStatus("Sign in to the Lynx account Claude should use.");
+});
+
+// ---- start ----
+if (!CONFIG.supabaseUrl || !/^[A-Za-z0-9-]{8,64}$/.test(authorizationId)) {
+  setStatus("This page opens when you connect Lynx Reminders from Claude. Start from Claude's connector settings.", true);
+} else {
+  if (CONFIG.passkeys && window.PublicKeyCredential) $("use-passkey").hidden = false;
+  show("email");
+  setStatus("Sign in to the Lynx account Claude should use.");
+  $("email").focus();
+}
+</script>
+</body>
+</html>

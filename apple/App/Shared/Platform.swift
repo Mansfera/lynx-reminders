@@ -41,6 +41,15 @@ enum Platform {
         if let u = URL(string: url) { open(u) }
     }
 
+    @MainActor static func copy(_ text: String) {
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #else
+        UIPasteboard.general.string = text
+        #endif
+    }
+
     @MainActor static func open(_ url: URL) {
         #if os(macOS)
         NSWorkspace.shared.open(url)

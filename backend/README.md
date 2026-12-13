@@ -69,6 +69,16 @@ enabled, display name `Lynx Reminders`, RP ID `reminders.etherlynx.xyz`, origins
 [`web/`](../web/README.md). The local stack has the same settings, but its Auth server can't
 see real passkeys for that domain, so local builds hide passkeys (no `passkey_page`).
 
+**Claude (OAuth 2.1 server, SPEC §7c).** `[auth.oauth_server]` turns Supabase Auth into the sign-in
+server for the MCP server in [`web/`](../web/README.md): enabled, dynamic client registration on,
+authorization path `/oauth/consent`. The consent page is Site URL + that path, so the hosted Site URL is
+`https://reminders.etherlynx.xyz` (the apps don't use the Site URL: emails carry a typed code and the
+passkey page returns to the app itself). After `config push`, check in the dashboard, as with passkeys:
+**Authentication → OAuth Server** (enabled, dynamic registration, path `/oauth/consent`) and
+**Authentication → URL Configuration** (Site URL), then
+`GET https://tjpgpuhkxiqkwanulvmt.supabase.co/.well-known/oauth-authorization-server/auth/v1` must answer.
+Registered clients (one per Claude connection) are under **Authentication → OAuth Apps**.
+
 `[remotes.production]` in `config.toml` holds what differs from local: the site URL and the
 one-minute email resend floor. `pg_cron` works on the hosted project; the migration schedules
 the nightly purge itself.

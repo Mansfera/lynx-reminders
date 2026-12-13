@@ -156,8 +156,9 @@ max_indexes = 5
 [auth]
 enabled = true
 # The base URL of your website. Used as an allow-list for redirects and for constructing URLs used
-# in emails.
-site_url = "http://127.0.0.1:3000"
+# in emails. Also where the OAuth consent page lives (+ [auth.oauth_server] authorization_url_path):
+# locally the web Worker from `cd web && bun run dev`.
+site_url = "http://127.0.0.1:8788"
 # The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
 # external_url = ""
 # A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
@@ -381,14 +382,13 @@ enabled = false
 # Obtain from https://clerk.com/setup/supabase
 # domain = "example.clerk.accounts.dev"
 
-# OAuth server configuration
+# Claude (and other MCP clients) sign in to the MCP server at <site>/mcp through Supabase Auth's OAuth 2.1
+# server (SPEC §7c). Clients register themselves (dynamic registration), then send the person to the
+# consent page at site_url + authorization_url_path (web/public/oauth/consent/).
 [auth.oauth_server]
-# Enable OAuth server functionality
-enabled = false
-# Path for OAuth consent flow UI
+enabled = true
 authorization_url_path = "/oauth/consent"
-# Allow dynamic client registration
-allow_dynamic_registration = false
+allow_dynamic_registration = true
 
 [edge_runtime]
 enabled = true
@@ -437,7 +437,9 @@ enabled = true
 project_id = "tjpgpuhkxiqkwanulvmt"
 
 [remotes.production.auth]
-site_url = "lynxreminders://auth-callback"
+# The consent page for Claude is site_url + /oauth/consent. The apps don't use site_url: sign-in emails carry
+# a typed code and the passkey page returns to lynxreminders://auth-callback itself.
+site_url = "https://reminders.etherlynx.xyz"
 additional_redirect_urls = ["lynxreminders://auth-callback"]
 
 [remotes.production.auth.email]

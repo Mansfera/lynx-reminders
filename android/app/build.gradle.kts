@@ -28,6 +28,8 @@ android {
         versionName = "0.3.0"
         buildConfigField("String", "SUPABASE_URL", "\"${supabaseProps.getProperty("supabase.url", "http://10.0.2.2:54321")}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${supabaseProps.getProperty("supabase.anonKey", "")}\"")
+        // The MCP server Claude connects to (SPEC §7c); empty hides "Use Lynx in Claude" (local stack).
+        buildConfigField("String", "MCP_URL", "\"${supabaseProps.getProperty("mcp.url", "")}\"")
     }
 
     buildTypes {

@@ -2,24 +2,28 @@ import Foundation
 import LynxCore
 @_spi(Experimental) import Supabase
 
-/// `Supabase.json` bundled with the app: `{ "url": "...", "anon_key": "...", "passkey_page": "..." }`.
+/// `Supabase.json` bundled with the app: `{ "url": "...", "anon_key": "...", "passkey_page": "...", "mcp_url": "..." }`.
 public struct BackendConfig: Codable, Sendable, Equatable {
     public var url: URL
     public var anonKey: String
     /// The hosted passkey page on the WebAuthn relying party's domain (SPEC §9). Nil hides passkeys,
     /// e.g. for the local stack, whose Auth server can't verify passkeys for that domain.
     public var passkeyPage: URL?
+    /// The MCP server Claude connects to (SPEC §7c). Nil hides "Use Lynx in Claude", e.g. for the local stack.
+    public var mcpURL: URL?
 
     enum CodingKeys: String, CodingKey {
         case url
         case anonKey = "anon_key"
         case passkeyPage = "passkey_page"
+        case mcpURL = "mcp_url"
     }
 
-    public init(url: URL, anonKey: String, passkeyPage: URL? = nil) {
+    public init(url: URL, anonKey: String, passkeyPage: URL? = nil, mcpURL: URL? = nil) {
         self.url = url
         self.anonKey = anonKey
         self.passkeyPage = passkeyPage
+        self.mcpURL = mcpURL
     }
 
     /// Reads `Supabase.json` from the bundle; nil when it is missing or malformed (the app then stays local-only).

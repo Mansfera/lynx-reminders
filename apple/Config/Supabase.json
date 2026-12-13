@@ -1,5 +1,6 @@
 {
   "url": "https://tjpgpuhkxiqkwanulvmt.supabase.co",
   "anon_key": "sb_publishable_2txNQapWrzJJ51p7hyesaw_2ZHDtprQ",
-  "passkey_page": "https://reminders.etherlynx.xyz/passkey/"
+  "passkey_page": "https://reminders.etherlynx.xyz/passkey/",
+  "mcp_url": "https://reminders.etherlynx.xyz/mcp"
 }

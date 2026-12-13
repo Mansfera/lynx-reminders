@@ -353,6 +353,43 @@ and suggests a passphrase. Passkeys are not used: the WebAuthn PRF output differ
 Apple and Android passkeys are separate credentials, and the Apple app has no native passkey
 access without a paid developer team.
 
+### 7c. Lynx in Claude (MCP)
+
+Optional, signed-in accounts. Lynx is a remote MCP server at `https://reminders.etherlynx.xyz/mcp`, which
+people add to Claude as a custom connector (Claude → Settings → Connectors → Add custom connector). It
+works on any Claude plan and needs no Anthropic key: Claude signs in to the Lynx account itself.
+
+* **Server:** the `web/` Cloudflare Worker (`web/src/`), stateless Streamable HTTP (JSON answers, no
+  sessions). It acts as the signed-in person: every database call carries their access token, so the
+  access rules of §3 apply unchanged. It writes the same rows the apps write (§2, client-generated ids,
+  `updated_at` = now), completes repeats with the same rules (§5; `web/src/recurrence.ts` passes
+  `shared/vectors/recurrence.json`) and reads the same smart lists (§7). Devices hear about changes through
+  Realtime like any other edit and schedule the alerts themselves (§1).
+* **Sign-in:** Supabase Auth's OAuth 2.1 server (`[auth.oauth_server]`, dynamic client registration on).
+  An unauthenticated request gets `401` with `WWW-Authenticate: Bearer resource_metadata=…`; the
+  protected-resource metadata (`/.well-known/oauth-protected-resource/mcp`) names
+  `<supabase>/auth/v1` as the authorization server. Claude registers itself, sends the person to
+  `/oauth/consent?authorization_id=…` (Site URL + authorization path) and gets access and refresh tokens
+  for that account. The Worker checks the token's signature (JWKS), issuer and audience.
+* **Consent page** (`web/public/oauth/consent/`, served by the Worker with the project's URL and key
+  filled in): sign in with an emailed code, a password or a passkey (on the relying party's own origin,
+  §9), then **Allow** / **Don't allow**, showing the app's name, where it returns to, the account, and
+  what it will be able to do. The session stays in the page; nothing is stored in the browser, and the
+  page signs it out before returning to the app (only to an http(s) address).
+* **Tools:** `get_overview` (account, local date and time, zone, counts, lists), `list_reminders` (a §7
+  view, a list, a search, a due date range), `get_reminder`, `create_reminder` (with list, subtask of a
+  goal, due date, repeat, early alert, nag, location / Bluetooth / app triggers), `update_reminder`,
+  `complete_reminder` (§5.3 and goals as in §2), `reopen_reminder`, `delete_reminder` (soft delete),
+  `create_list`, `update_list`, `delete_list` (owner only; exact name or id). Sharing is not offered.
+* **Time zones:** dates Claude passes are local wall time in a zone it can name (an IANA name, stored in
+  its canonical spelling; offsets are refused); otherwise the zone of the person's latest dated reminder,
+  else UTC, which `get_overview` marks as a guess. A new date on an existing reminder is read in the
+  person's zone, as in the apps. Timed reminders are shown in that zone, all-day ones on their own date
+  (§7 smart lists).
+* **Apps:** Settings → "Use Lynx in Claude" shows the connector URL (`mcp_url` in `Supabase.json`,
+  `mcp.url` in `supabase.properties`; absent hides the section) with Copy, and opens Claude's connector
+  settings. Access is removed by removing the connector in Claude.
+
 ## 8. Design system (shared with Lynx Battery)
 
 The Lynx Battery / etherlynx.xyz system. Monochrome Ink on white with the sky scene; color is

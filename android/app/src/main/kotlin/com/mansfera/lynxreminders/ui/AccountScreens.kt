@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Error
@@ -59,12 +60,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -303,6 +306,7 @@ fun AccountScreen(
             }
 
             ClaudeSettings(vm, settings)
+            ClaudeConnector(vm)
 
             // Once everything is granted the section can be hidden; it comes back if a permission is turned off later.
             androidx.compose.runtime.key(refresh) {
@@ -872,6 +876,43 @@ private fun ClaudeSettings(vm: AppVM, settings: LynxSettings) {
         else "Claude Pro and Max subscriptions can't sign in to other apps, so Lynx uses an API key. " +
             "The line you type, your list names and the time go to Anthropic, billed to that key.") +
             if (userId == null) " Sign in to sync the key to your other devices." else "",
+        style = LynxType.caption, color = c.muted, modifier = Modifier.padding(horizontal = Sp.s6),
+    )
+}
+
+/**
+ * Lynx as a connector in Claude (SPEC §7c): the MCP server URL to paste into Claude → Settings → Connectors. Claude
+ * then signs in to the Lynx account itself (OAuth), so it works with any Claude plan and needs no API key.
+ */
+@Composable
+private fun ClaudeConnector(vm: AppVM) {
+    val url = com.mansfera.lynxreminders.BuildConfig.MCP_URL
+    if (url.isBlank()) return
+    val c = lynx
+    val ctx = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val account by vm.account.collectAsStateWithLifecycle()
+    val signedIn = account.userId != null && !account.needsSignIn
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(2000); copied = false } }
+
+    SectionLabel("Use Lynx in Claude")
+    Panel(padding = 0.dp) {
+        SettingRow("Connector URL", url) {
+            TextAction(if (copied) "Copied" else "Copy") { clipboard.setText(AnnotatedString(url)); copied = true }
+        }
+        Hairline()
+        SettingRow("Open Claude's connector settings", onClick = {
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://claude.ai/settings/connectors")))
+        }) {
+            Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, tint = c.muted, modifier = Modifier.size(18.dp))
+        }
+    }
+    Text(
+        "In Claude, add a custom connector with this URL and sign in to your Lynx account when it asks. Claude can then " +
+            "see, add, change and complete your reminders, on any Claude plan and without an API key. " +
+            (if (signedIn) "" else "It works with the reminders in your account, so sign in here first. ") +
+            "Remove the connector in Claude to take access away.",
         style = LynxType.caption, color = c.muted, modifier = Modifier.padding(horizontal = Sp.s6),
     )
 }

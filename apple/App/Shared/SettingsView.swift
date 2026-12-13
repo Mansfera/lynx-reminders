@@ -17,6 +17,7 @@ struct SettingsView: View {
     @State private var unlockPIN = ""
     @State private var syncBusy = false
     @AppStorage("permissionsHidden") private var permissionsHidden = false
+    @State private var connectorCopied = false
     #if os(macOS)
     @State private var launchAtLogin = LaunchAtLogin.enabled
     @State private var loginError: String?
@@ -70,6 +71,7 @@ struct SettingsView: View {
                 }
                 Text("Weeks start on the day your system uses.").font(Brand.caption).foregroundStyle(pal.muted)
                 claudeSection(s)
+                claudeConnectorSection
                 permissionsSection
                 #if os(macOS)
                 Caption("Mac")
@@ -196,6 +198,48 @@ struct SettingsView: View {
         .task(id: model.signedIn) { await model.refreshClaudeSync() }
         Text(claudeCaption)
             .font(Brand.caption).foregroundStyle(pal.muted).fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Lynx as a connector in Claude (SPEC §7c): the MCP server URL to paste into Claude → Settings → Connectors.
+    /// Claude signs in to the Lynx account itself (OAuth), so it works on any Claude plan and needs no API key.
+    @ViewBuilder private var claudeConnectorSection: some View {
+        if let url = model.backend?.config.mcpURL {
+            Caption("Use Lynx in Claude")
+            Panel(padding: 0) {
+                VStack(spacing: 0) {
+                    DetailRow("Connector URL", detail: url.absoluteString) {
+                        SoftButton(title: connectorCopied ? "Copied" : "Copy", symbol: connectorCopied ? "checkmark" : "doc.on.doc") {
+                            Platform.copy(url.absoluteString)
+                            withAnimation(Motion.content) { connectorCopied = true }
+                        }
+                    }
+                    Hairline()
+                    Button {
+                        if let u = URL(string: "https://claude.ai/settings/connectors") { Platform.open(u) }
+                    } label: {
+                        HStack {
+                            Text("Open Claude's connector settings").font(Brand.text(13)).foregroundStyle(pal.fg)
+                            Spacer()
+                            Image(systemName: "arrow.up.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(pal.muted)
+                        }
+                        .padding(.horizontal, Brand.Space.l)
+                        .frame(minHeight: Platform.isMac ? 40 : 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .task(id: connectorCopied) {
+                guard connectorCopied else { return }
+                try? await Task.sleep(for: .seconds(2))
+                withAnimation(Motion.content) { connectorCopied = false }
+            }
+            Text("In Claude, add a custom connector with this URL and sign in to your Lynx account when it asks. "
+                 + "Claude can then see, add, change and complete your reminders, on any Claude plan and without an API key. "
+                 + (model.signedIn ? "" : "It works with the reminders in your account, so sign in here first. ")
+                 + "Remove the connector in Claude to take access away.")
+                .font(Brand.caption).foregroundStyle(pal.muted).fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private var syncDetail: String {

@@ -12,6 +12,8 @@ On top of what Apple Reminders does (dates, repeats, location, lists, subtasks, 
 - **Alert again until done:** re-alert every N minutes until it's ticked off.
 - **Shared tasks without a shared list:** share one reminder with someone.
 - **Goals:** a reminder with subtasks gets a progress ring (3/5).
+- **Lynx in Claude:** add `https://reminders.etherlynx.xyz/mcp` as a custom connector in Claude, and
+  Claude can read, add, change and complete your reminders (any Claude plan, no API key).
 
 ## Repository
 
@@ -20,6 +22,7 @@ On top of what Apple Reminders does (dates, repeats, location, lists, subtasks, 
 | [docs/SPEC.md](docs/SPEC.md) | the contract every client follows: data, sync, repeat rules, triggers, design |
 | [shared/](shared) | repeat-rule reference (`reference/recurrence.py`), test vectors all clients must pass, fonts, mark |
 | [backend/](backend) | Supabase schema, row-level security, sharing RPCs, tests |
+| [web/](web) | reminders.etherlynx.xyz: passkey page, the MCP server for Claude and its consent page |
 | [apple/](apple) | SwiftUI app: macOS now, iOS/iPadOS from the same code |
 | [android/](android) | Kotlin + Jetpack Compose app |
 
